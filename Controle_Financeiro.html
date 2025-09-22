@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle Financeiro Avançado</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .modal-overlay {
+            transition: opacity 0.3s ease;
+        }
+        .modal-content {
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 max-w-5xl">
+        
+        <!-- Cabeçalho -->
+        <header class="mb-6 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Painel Financeiro</h1>
+            <p class="text-gray-500 mt-2">Sua vida financeira, organizada e visual.</p>
+        </header>
+
+        <!-- Filtros e Resumos -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <!-- Coluna de Saldo e Resumos -->
+            <div class="lg:col-span-1 space-y-4">
+                <!-- Filtros -->
+                <div class="bg-white p-4 rounded-xl shadow">
+                    <h3 class="font-bold text-lg mb-2">Filtros</h3>
+                    <div class="flex space-x-2">
+                        <select id="month-filter" class="w-full p-2 border border-gray-300 rounded-lg"></select>
+                        <select id="year-filter" class="w-full p-2 border border-gray-300 rounded-lg"></select>
+                    </div>
+                </div>
+
+                <!-- Saldo -->
+                <div class="bg-blue-600 text-white p-6 rounded-xl shadow-md">
+                    <h2 class="text-lg font-semibold opacity-80">Saldo Acumulado Final</h2>
+                    <p id="balance" class="text-4xl font-bold mt-2">R$ 0,00</p>
+                </div>
+                 <!-- Resumos -->
+                <div class="bg-white p-4 rounded-xl shadow grid grid-cols-2 gap-4">
+                    <div class="bg-green-100 p-4 rounded-xl">
+                        <h3 class="font-semibold text-green-800 text-sm">Receitas (no período)</h3>
+                        <p id="income-summary" class="text-xl font-bold text-green-600 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="bg-red-100 p-4 rounded-xl">
+                        <h3 class="font-semibold text-red-800 text-sm">Despesas (no período)</h3>
+                        <p id="expense-summary" class="text-xl font-bold text-red-600 mt-1">R$ 0,00</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfico -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow flex flex-col items-center justify-center min-h-[300px]">
+                 <h3 class="font-bold text-lg mb-2 self-start">Distribuição de Despesas</h3>
+                 <div class="relative w-full h-full max-h-80">
+                    <canvas id="expense-chart"></canvas>
+                 </div>
+                 <p id="chart-empty-state" class="text-gray-500 hidden">Sem dados de despesas para exibir no período.</p>
+            </div>
+        </div>
+        
+        <!-- Formulário e Transações -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+             <!-- Formulário -->
+            <div class="bg-white p-6 rounded-xl shadow">
+                <h2 class="text-xl font-bold mb-4">Adicionar Nova Transação</h2>
+                <form id="transaction-form" class="space-y-4">
+                    <input type="text" id="description" placeholder="Descrição" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                    <input type="number" id="amount" placeholder="Valor (R$)" step="0.01" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                    <input type="date" id="date" class="w-full px-4 py-2 border border-gray-300 rounded-lg text-gray-500" required>
+                    <div class="flex space-x-2">
+                        <select id="type" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            <option value="income">Receita</option>
+                            <option value="expense">Despesa</option>
+                        </select>
+                        <select id="category" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            <!-- Categorias serão preenchidas via JS -->
+                        </select>
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition">Adicionar</button>
+                </form>
+            </div>
+            <!-- Histórico -->
+            <div class="bg-white p-6 rounded-xl shadow">
+                 <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <h2 class="text-xl font-bold">Histórico de Transações</h2>
+                    <button id="export-csv" class="text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-1 px-3 rounded-lg transition">Exportar CSV</button>
+                 </div>
+                <ul id="transaction-list" class="space-y-3 max-h-96 overflow-y-auto no-scrollbar pr-2">
+                     <p id="list-empty-state" class="text-center text-gray-500 py-8">Nenhuma transação encontrada para o período.</p>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Seção de Despesas Recorrentes -->
+        <div class="mt-6 bg-white p-6 rounded-xl shadow">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <!-- Formulário para Despesa Recorrente -->
+                <div>
+                    <h2 class="text-xl font-bold mb-4">Adicionar Despesa Recorrente</h2>
+                    <form id="recurring-form" class="space-y-4">
+                        <input type="text" id="recurring-description" placeholder="Descrição (Ex: Financiamento)" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                        <input type="number" id="recurring-amount" placeholder="Valor Mensal (R$)" step="0.01" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                        <div class="flex space-x-2">
+                            <select id="recurring-category" class="w-full px-4 py-2 border border-gray-300 rounded-lg"></select>
+                            <input type="number" id="recurring-day" placeholder="Dia do Mês (1-31)" min="1" max="31" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                        </div>
+                        <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 transition">Adicionar Recorrência</button>
+                    </form>
+                </div>
+                <!-- Lista de Despesas Recorrentes -->
+                <div>
+                    <h2 class="text-xl font-bold mb-4">Minhas Despesas Recorrentes</h2>
+                    <ul id="recurring-list" class="space-y-3 max-h-60 overflow-y-auto no-scrollbar pr-2">
+                        <p id="recurring-list-empty-state" class="text-center text-gray-500 py-8">Nenhuma despesa recorrente cadastrada.</p>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Edição -->
+    <div id="edit-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden modal-overlay">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md modal-content scale-95">
+            <h2 class="text-xl font-bold mb-4">Editar Transação</h2>
+            <form id="edit-form" class="space-y-4">
+                <input type="hidden" id="edit-id">
+                <input type="text" id="edit-description" placeholder="Descrição" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                <input type="number" id="edit-amount" placeholder="Valor (R$)" step="0.01" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                <input type="date" id="edit-date" class="w-full px-4 py-2 border border-gray-300 rounded-lg" required>
+                 <div class="flex space-x-2">
+                    <select id="edit-type" class="w-full px-4 py-2 border border-gray-300 rounded-lg"></select>
+                    <select id="edit-category" class="w-full px-4 py-2 border border-gray-300 rounded-lg"></select>
+                </div>
+                <div class="flex justify-end space-x-2 pt-4">
+                    <button type="button" id="cancel-edit" class="bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cancelar</button>
+                    <button type="submit" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 transition">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+        // --- ELEMENTOS DO DOM ---
+        const balanceEl = document.getElementById('balance');
+        const incomeSummaryEl = document.getElementById('income-summary');
+        const expenseSummaryEl = document.getElementById('expense-summary');
+        const transactionListEl = document.getElementById('transaction-list');
+        const listEmptyStateEl = document.getElementById('list-empty-state');
+        const chartEmptyStateEl = document.getElementById('chart-empty-state');
+        const form = document.getElementById('transaction-form');
+        const monthFilterEl = document.getElementById('month-filter');
+        const yearFilterEl = document.getElementById('year-filter');
+        const exportCsvBtn = document.getElementById('export-csv');
+
+        // Modal de Edição
+        const editModal = document.getElementById('edit-modal');
+        const editForm = document.getElementById('edit-form');
+        const cancelEditBtn = document.getElementById('cancel-edit');
+        
+        // Despesas Recorrentes
+        const recurringForm = document.getElementById('recurring-form');
+        const recurringListEl = document.getElementById('recurring-list');
+        const recurringListEmptyStateEl = document.getElementById('recurring-list-empty-state');
+        const recurringCategorySelect = document.getElementById('recurring-category');
+
+        // --- ESTADO DA APLICAÇÃO ---
+        let transactions = JSON.parse(localStorage.getItem('transactions_v2')) || [];
+        let recurringTransactions = JSON.parse(localStorage.getItem('transactions_recurring_v1')) || [];
+        let expenseChart = null;
+
+        const categories = {
+            income: ['Salário', 'Freelance', 'Investimentos', 'Outros'],
+            expense: ['Moradia', 'Alimentação', 'Assinaturas', 'Transporte', 'Lazer', 'Saúde', 'Educação', 'Contas', 'Financiamento', 'Outros']
+        };
+
+        // --- FUNÇÕES PRINCIPAIS ---
+
+        // Preenche os selects de categoria
+        const populateCategorySelect = (selectElement, type) => {
+            selectElement.innerHTML = '';
+            categories[type].forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                selectElement.appendChild(option);
+            });
+        };
+        
+        // Preenche os selects de filtro (mês/ano)
+        const populateFilters = () => {
+            const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            monthFilterEl.innerHTML = '<option value="all">Todos os Meses</option>';
+            months.forEach((month, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = month;
+                monthFilterEl.appendChild(option);
+            });
+
+            const currentYear = new Date().getFullYear();
+            yearFilterEl.innerHTML = '';
+            for (let i = currentYear + 1; i >= currentYear - 5; i--) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i;
+                yearFilterEl.appendChild(option);
+            }
+            // Define o mês e ano atual como padrão
+            monthFilterEl.value = new Date().getMonth();
+            yearFilterEl.value = currentYear;
+        };
+
+        // Obtém as transações filtradas
+        const getFilteredTransactions = () => {
+            const selectedMonth = monthFilterEl.value;
+            const selectedYear = yearFilterEl.value;
+
+            if (selectedMonth === 'all') {
+                return transactions.filter(t => new Date(t.date).getFullYear() == selectedYear);
+            }
+
+            return transactions.filter(t => {
+                const transactionDate = new Date(t.date);
+                return transactionDate.getMonth() == selectedMonth && transactionDate.getFullYear() == selectedYear;
+            });
+        };
+        
+        // Atualiza todos os componentes da UI
+        const updateUI = () => {
+            const filteredTransactions = getFilteredTransactions();
+
+            updateBalanceAndSummary(filteredTransactions);
+            renderTransactions(filteredTransactions);
+            updateExpenseChart(filteredTransactions);
+        };
+        
+        // Atualiza o saldo e resumos
+        const updateBalanceAndSummary = (filteredTransactions) => {
+            // Calcula totais para o período filtrado
+            const income = filteredTransactions
+                .filter(t => t.type === 'income')
+                .reduce((acc, t) => acc + t.amount, 0);
+
+            const expense = filteredTransactions
+                .filter(t => t.type === 'expense')
+                .reduce((acc, t) => acc + t.amount, 0);
+            
+            // Determina a data final do período para o cálculo do saldo acumulado
+            const selectedMonth = monthFilterEl.value;
+            const selectedYear = parseInt(yearFilterEl.value);
+            let endDate;
+
+            if (selectedMonth === 'all') {
+                // Final do ano selecionado
+                endDate = new Date(selectedYear, 11, 31, 23, 59, 59);
+            } else {
+                // Final do mês selecionado (dia 0 do mês seguinte)
+                endDate = new Date(selectedYear, parseInt(selectedMonth) + 1, 0, 23, 59, 59);
+            }
+            
+            // Calcula o saldo acumulado de TODAS as transações até a data final
+            const cumulativeBalance = transactions
+                .filter(t => new Date(t.date) <= endDate)
+                .reduce((acc, t) => {
+                    return t.type === 'income' ? acc + t.amount : acc - t.amount;
+                }, 0);
+
+            balanceEl.textContent = formatCurrency(cumulativeBalance);
+            incomeSummaryEl.textContent = formatCurrency(income);
+            expenseSummaryEl.textContent = formatCurrency(expense);
+        };
+        
+        // Renderiza a lista de transações
+        const renderTransactions = (filteredTransactions) => {
+            transactionListEl.innerHTML = '';
+            
+            if (filteredTransactions.length === 0) {
+                transactionListEl.appendChild(listEmptyStateEl);
+                listEmptyStateEl.style.display = 'block';
+                return;
+            }
+            listEmptyStateEl.style.display = 'none';
+
+            const sorted = filteredTransactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            sorted.forEach(t => {
+                const li = document.createElement('li');
+                const isIncome = t.type === 'income';
+                const amountColor = isIncome ? 'text-green-600' : 'text-red-600';
+                const borderColor = isIncome ? 'border-green-500' : 'border-red-500';
+                
+                li.className = `flex items-center p-3 bg-gray-50 rounded-lg border-l-4 ${borderColor} shadow-sm`;
+                li.innerHTML = `
+                    <div class="flex-1">
+                        <p class="font-semibold text-gray-800">${t.description}</p>
+                        <p class="text-sm text-gray-500">${t.category} - ${new Date(t.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}</p>
+                    </div>
+                    <div class="flex items-center">
+                        <span class="font-bold ${amountColor} text-md mr-4">${formatCurrency(t.amount)}</span>
+                        <button onclick="window.app.openEditModal(${t.id})" class="text-gray-400 hover:text-blue-500 p-1">
+                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/><path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/></svg>
+                        </button>
+                        <button onclick="window.app.removeTransaction(${t.id})" class="text-gray-400 hover:text-red-500 p-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/></svg>
+                        </button>
+                    </div>
+                `;
+                transactionListEl.appendChild(li);
+            });
+        };
+        
+        // Atualiza o gráfico de despesas
+        const updateExpenseChart = (filteredTransactions) => {
+            const ctx = document.getElementById('expense-chart').getContext('2d');
+            const expenseData = filteredTransactions
+                .filter(t => t.type === 'expense')
+                .reduce((acc, t) => {
+                    acc[t.category] = (acc[t.category] || 0) + t.amount;
+                    return acc;
+                }, {});
+
+            const labels = Object.keys(expenseData);
+            const data = Object.values(expenseData);
+            
+            if (labels.length === 0) {
+                 chartEmptyStateEl.style.display = 'block';
+                 if(expenseChart) expenseChart.destroy();
+                 expenseChart = null;
+                 return;
+            }
+            chartEmptyStateEl.style.display = 'none';
+
+            if (expenseChart) {
+                expenseChart.data.labels = labels;
+                expenseChart.data.datasets[0].data = data;
+                expenseChart.update();
+            } else {
+                expenseChart = new Chart(ctx, {
+                    type: 'pie',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Despesas',
+                            data: data,
+                            backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40', '#C9CBCF', '#63FF84', '#EB36A2'],
+                            borderWidth: 1
+                        }]
+                    },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+                });
+            }
+        };
+
+        // Adiciona transação
+        const addTransaction = (e) => {
+            e.preventDefault();
+            const description = document.getElementById('description').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            const date = document.getElementById('date').value;
+            const type = document.getElementById('type').value;
+            const category = document.getElementById('category').value;
+
+            if (!description.trim() || isNaN(amount) || amount <= 0 || !date) {
+                alert('Por favor, preencha todos os campos corretamente.');
+                return;
+            }
+
+            transactions.push({ id: Date.now(), description, amount, date, type, category });
+            saveTransactions();
+            updateUI();
+            form.reset();
+            document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+        };
+
+        // Remove transação
+        const removeTransaction = (id) => {
+            if (confirm('Tem certeza que deseja excluir esta transação?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                saveTransactions();
+                updateUI();
+            }
+        };
+
+        // Salva no Local Storage
+        const saveTransactions = () => localStorage.setItem('transactions_v2', JSON.stringify(transactions));
+        
+        // --- LÓGICA DE DESPESAS RECORRENTES ---
+        
+        const saveRecurringTransactions = () => localStorage.setItem('transactions_recurring_v1', JSON.stringify(recurringTransactions));
+
+        const renderRecurringTransactions = () => {
+            recurringListEl.innerHTML = '';
+            if (recurringTransactions.length === 0) {
+                recurringListEl.appendChild(recurringListEmptyStateEl);
+                recurringListEmptyStateEl.style.display = 'block';
+                return;
+            }
+            recurringListEmptyStateEl.style.display = 'none';
+            recurringTransactions.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between p-3 bg-gray-50 rounded-lg shadow-sm';
+                li.innerHTML = `
+                    <div>
+                        <p class="font-semibold">${item.description}</p>
+                        <p class="text-sm text-gray-500">${formatCurrency(item.amount)} - Todo dia ${item.dayOfMonth}</p>
+                    </div>
+                    <button onclick="window.app.removeRecurringTransaction(${item.id})" class="text-gray-400 hover:text-red-500 p-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/></svg>
+                    </button>
+                `;
+                recurringListEl.appendChild(li);
+            });
+        };
+        
+        const addRecurringTransaction = (e) => {
+            e.preventDefault();
+            const description = document.getElementById('recurring-description').value;
+            const amount = parseFloat(document.getElementById('recurring-amount').value);
+            const category = document.getElementById('recurring-category').value;
+            const dayOfMonth = parseInt(document.getElementById('recurring-day').value);
+
+            if (!description.trim() || isNaN(amount) || amount <= 0 || isNaN(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) {
+                alert('Por favor, preencha todos os campos da despesa recorrente corretamente.');
+                return;
+            }
+            
+            recurringTransactions.push({ id: Date.now(), description, amount, category, dayOfMonth });
+            saveRecurringTransactions();
+            renderRecurringTransactions();
+            recurringForm.reset();
+        };
+
+        const removeRecurringTransaction = (id) => {
+            if (confirm('Isso irá parar de gerar futuras transações. Deseja continuar?')) {
+                recurringTransactions = recurringTransactions.filter(item => item.id !== id);
+                saveRecurringTransactions();
+                renderRecurringTransactions();
+            }
+        };
+        
+        const generateRecurringTransactions = () => {
+            const today = new Date();
+            let needsUpdate = false;
+
+            recurringTransactions.forEach(item => {
+                const lastGenerated = transactions
+                    .filter(t => t.recurringSourceId === item.id)
+                    .sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+
+                let startDate = lastGenerated ? new Date(new Date(lastGenerated.date).setMonth(new Date(lastGenerated.date).getMonth() + 1)) : new Date(today.getFullYear() - 1, today.getMonth(), 1);
+
+                for (let d = startDate; d <= today; d.setMonth(d.getMonth() + 1)) {
+                    const transactionDate = new Date(d.getFullYear(), d.getMonth(), item.dayOfMonth);
+                     // Pula se a data for futura (após hoje)
+                    if(transactionDate > today) continue;
+
+                    const alreadyExists = transactions.some(t => 
+                        t.recurringSourceId === item.id &&
+                        new Date(t.date).getFullYear() === transactionDate.getFullYear() &&
+                        new Date(t.date).getMonth() === transactionDate.getMonth()
+                    );
+
+                    if (!alreadyExists) {
+                        transactions.push({
+                            id: Date.now() + Math.random(),
+                            recurringSourceId: item.id,
+                            description: `(Rec.) ${item.description}`,
+                            amount: item.amount,
+                            date: transactionDate.toISOString().slice(0, 10),
+                            type: 'expense',
+                            category: item.category
+                        });
+                        needsUpdate = true;
+                    }
+                }
+            });
+
+            if (needsUpdate) {
+                saveTransactions();
+            }
+        };
+        
+        // Exporta para CSV
+        const exportToCSV = () => {
+            const filteredTransactions = getFilteredTransactions();
+            if (filteredTransactions.length === 0) {
+                alert('Não há dados para exportar no período selecionado.');
+                return;
+            }
+            
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "Data,Descrição,Valor,Tipo,Categoria\r\n";
+
+            filteredTransactions.forEach(t => {
+                const date = new Date(t.date).toLocaleDateString('pt-BR', {timeZone: 'UTC'});
+                const row = [date, `"${t.description}"`, t.amount, t.type, t.category].join(",");
+                csvContent += row + "\r\n";
+            });
+            
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "transacoes.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        // --- LÓGICA DO MODAL DE EDIÇÃO ---
+        const openEditModal = (id) => {
+            const transaction = transactions.find(t => t.id === id);
+            if (!transaction) return;
+
+            document.getElementById('edit-id').value = transaction.id;
+            document.getElementById('edit-description').value = transaction.description;
+            document.getElementById('edit-amount').value = transaction.amount;
+            document.getElementById('edit-date').value = transaction.date;
+            
+            const typeSelect = document.getElementById('edit-type');
+            const categorySelect = document.getElementById('edit-category');
+
+            typeSelect.innerHTML = `<option value="income">Receita</option><option value="expense">Despesa</option>`;
+            typeSelect.value = transaction.type;
+
+            populateCategorySelect(categorySelect, transaction.type);
+            categorySelect.value = transaction.category;
+            
+            editModal.classList.remove('hidden');
+            setTimeout(() => {
+                editModal.querySelector('.modal-content').classList.remove('scale-95');
+                editModal.classList.remove('opacity-0');
+            }, 10);
+        };
+
+        const closeEditModal = () => {
+            editModal.querySelector('.modal-content').classList.add('scale-95');
+            editModal.classList.add('opacity-0');
+            setTimeout(() => editModal.classList.add('hidden'), 300);
+        };
+
+        const saveEditedTransaction = (e) => {
+            e.preventDefault();
+            const id = parseFloat(document.getElementById('edit-id').value);
+            const updatedTransaction = {
+                id: id,
+                description: document.getElementById('edit-description').value,
+                amount: parseFloat(document.getElementById('edit-amount').value),
+                date: document.getElementById('edit-date').value,
+                type: document.getElementById('edit-type').value,
+                category: document.getElementById('edit-category').value,
+            };
+            
+            const transactionToUpdate = transactions.find(t => t.id === id);
+            if(transactionToUpdate.recurringSourceId) updatedTransaction.recurringSourceId = transactionToUpdate.recurringSourceId;
+
+            const index = transactions.findIndex(t => t.id === id);
+            if (index !== -1) {
+                transactions[index] = updatedTransaction;
+                saveTransactions();
+                updateUI();
+                closeEditModal();
+            }
+        };
+
+        // --- INICIALIZAÇÃO E EVENTOS ---
+        const init = () => {
+            generateRecurringTransactions();
+            populateFilters();
+            
+            const typeSelect = document.getElementById('type');
+            const categorySelect = document.getElementById('category');
+            
+            populateCategorySelect(categorySelect, typeSelect.value);
+            typeSelect.addEventListener('change', () => populateCategorySelect(categorySelect, typeSelect.value));
+            
+            const editTypeSelect = document.getElementById('edit-type');
+            const editCategorySelect = document.getElementById('edit-category');
+            editTypeSelect.addEventListener('change', () => populateCategorySelect(editCategorySelect, editTypeSelect.value));
+
+            document.getElementById('date').value = new Date().toISOString().slice(0, 10);
+            
+            form.addEventListener('submit', addTransaction);
+            monthFilterEl.addEventListener('change', updateUI);
+            yearFilterEl.addEventListener('change', updateUI);
+            exportCsvBtn.addEventListener('click', exportToCSV);
+            editForm.addEventListener('submit', saveEditedTransaction);
+            cancelEditBtn.addEventListener('click', closeEditModal);
+            editModal.addEventListener('click', (e) => {
+                if (e.target === editModal) closeEditModal();
+            });
+
+            // Lógica Recorrente
+            populateCategorySelect(recurringCategorySelect, 'expense');
+            recurringForm.addEventListener('submit', addRecurringTransaction);
+            renderRecurringTransactions();
+
+            window.app = { removeTransaction, openEditModal, removeRecurringTransaction };
+
+            updateUI();
+        };
+
+        // --- HELPERS ---
+        const formatCurrency = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+
+        // Inicia a aplicação
+        init();
+    });
+    </script>
+
+</body>
+</html>
